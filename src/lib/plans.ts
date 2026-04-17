@@ -12,12 +12,14 @@ export const PLANS = {
   pro: {
     name: "Pro",
     price: 19,
+    trialDays: 7,
     dailyLimit: Infinity,
     features: [
       "Unlimited AI posts",
-      "Priority generation speed",
-      "Carousel ideas (coming soon)",
+      "7-day free trial — cancel anytime",
+      "Rewrite presets (punchier, shorter, longer…)",
       "Hashtag suggestions",
+      "Priority generation speed",
       "Email support",
     ],
   },

@@ -46,7 +46,7 @@ export default function LandingPage() {
             href="/login"
             className="rounded-lg bg-[#0a66c2] px-6 py-3 font-medium text-white hover:bg-[#084d94]"
           >
-            Generate your first post free →
+            Try free — no card required →
           </Link>
           <Link
             href="/pricing"
@@ -113,8 +113,19 @@ export default function LandingPage() {
       </section>
 
       <footer className="border-t border-zinc-200 py-8">
-        <div className="mx-auto max-w-6xl px-6 text-center text-sm text-zinc-500">
-          © {new Date().getFullYear()} PostPilot · Built with Claude
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-6 text-sm text-zinc-500 sm:flex-row">
+          <div>© {new Date().getFullYear()} PostPilot · Built with Claude</div>
+          <div className="flex gap-4">
+            <Link href="/pricing" className="hover:text-zinc-900">
+              Pricing
+            </Link>
+            <Link href="/privacy" className="hover:text-zinc-900">
+              Privacy
+            </Link>
+            <Link href="/terms" className="hover:text-zinc-900">
+              Terms
+            </Link>
+          </div>
         </div>
       </footer>
     </div>
@@ -165,12 +176,15 @@ function PriceCard({
       }`}
     >
       <h3 className="mb-1 text-xl font-semibold">{name}</h3>
-      <div className="mb-6">
+      <div className="mb-2">
         <span className="text-4xl font-bold">${price}</span>
         <span className={highlight ? "text-blue-100" : "text-zinc-500"}>
           /mo
         </span>
       </div>
+      {highlight && (
+        <p className="mb-4 text-sm text-blue-100">7-day free trial</p>
+      )}
       <ul className="mb-8 space-y-3 text-sm">
         {features.map((f) => (
           <li key={f} className="flex items-start gap-2">

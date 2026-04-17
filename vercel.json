@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/upsell",
+      "schedule": "0 14 * * *"
+    }
+  ]
+}

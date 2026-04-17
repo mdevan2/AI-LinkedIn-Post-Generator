@@ -5,6 +5,8 @@ import Link from "next/link";
 import { Sparkles } from "lucide-react";
 import SignOutButton from "./SignOutButton";
 import UpgradeButton from "./UpgradeButton";
+import { safeSend } from "@/lib/resend";
+import { welcomeEmail } from "@/lib/emails/welcome";
 
 export default async function DashboardPage() {
   const supabase = await createClient();
@@ -16,9 +18,24 @@ export default async function DashboardPage() {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("plan, full_name, email")
+    .select("plan, full_name, email, welcome_email_sent_at")
     .eq("id", user.id)
     .single();
+
+  // Fire welcome email exactly once, on first dashboard visit (the activation
+  // moment). We don't await — render the dashboard immediately.
+  if (profile && !profile.welcome_email_sent_at && profile.email) {
+    void (async () => {
+      const { subject, html } = welcomeEmail(profile.full_name);
+      const sent = await safeSend({ to: profile.email!, subject, html });
+      if (sent) {
+        await supabase
+          .from("profiles")
+          .update({ welcome_email_sent_at: new Date().toISOString() })
+          .eq("id", user.id);
+      }
+    })();
+  }
 
   const { data: posts } = await supabase
     .from("posts")

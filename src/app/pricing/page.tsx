@@ -53,10 +53,13 @@ export default function PricingPage() {
 
           <div className="rounded-xl bg-[#0a66c2] p-8 text-white ring-2 ring-[#0a66c2]">
             <h3 className="mb-1 text-xl font-semibold">{PLANS.pro.name}</h3>
-            <div className="mb-6">
+            <div className="mb-2">
               <span className="text-4xl font-bold">${PLANS.pro.price}</span>
               <span className="text-blue-100">/mo</span>
             </div>
+            <p className="mb-6 text-sm text-blue-100">
+              Start with a 7-day free trial · cancel anytime
+            </p>
             <ul className="mb-8 space-y-3 text-sm">
               {PLANS.pro.features.map((f) => (
                 <li key={f} className="flex items-start gap-2">
@@ -69,13 +72,14 @@ export default function PricingPage() {
               href="/login"
               className="block rounded-lg bg-white px-4 py-3 text-center font-medium text-[#0a66c2] hover:bg-zinc-100"
             >
-              Get Pro
+              Start 7-day free trial
             </Link>
           </div>
         </div>
 
         <p className="mt-8 text-center text-sm text-zinc-500">
-          Cancel anytime. No long-term contracts. Powered by Stripe.
+          Cancel anytime. No long-term contracts. Billing handled by Polar
+          (Merchant of Record · they handle VAT worldwide).
         </p>
       </main>
     </div>

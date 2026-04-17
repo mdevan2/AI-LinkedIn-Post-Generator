@@ -73,10 +73,26 @@ export default function DashboardClient({
     onApply: (newText: string) => void;
   } | null>(null);
 
+  // Soft paywall modal — shown when free user hits daily limit
+  const [paywallOpen, setPaywallOpen] = useState(false);
+  const [upgradeLoading, setUpgradeLoading] = useState(false);
+
   const limit = PLANS[plan as "free" | "pro"]?.dailyLimit ?? 3;
   const remaining =
     limit === Infinity ? "∞" : Math.max(0, limit - used).toString();
   const atLimit = limit !== Infinity && used >= limit;
+
+  async function handleUpgrade() {
+    setUpgradeLoading(true);
+    const res = await fetch("/api/billing/checkout", { method: "POST" });
+    const { url, error } = await res.json();
+    if (error) {
+      alert(error);
+      setUpgradeLoading(false);
+      return;
+    }
+    window.location.href = url;
+  }
 
   async function handleGenerate() {
     if (!topic.trim()) {
@@ -103,7 +119,16 @@ export default function DashboardClient({
       setOutput(content);
       if (post) {
         setPosts((prev) => [post, ...prev].slice(0, 20));
-        setUsed((n) => n + 1);
+        const nextUsed = used + 1;
+        setUsed(nextUsed);
+        // Open the soft paywall the moment a free user hits the limit
+        if (
+          plan === "free" &&
+          limit !== Infinity &&
+          nextUsed >= limit
+        ) {
+          setPaywallOpen(true);
+        }
       }
     } catch {
       setError("Network error. Please try again.");
@@ -364,6 +389,117 @@ export default function DashboardClient({
           }}
         />
       )}
+
+      {paywallOpen && (
+        <PaywallModal
+          loading={upgradeLoading}
+          onClose={() => setPaywallOpen(false)}
+          onUpgrade={handleUpgrade}
+          dailyLimit={limit === Infinity ? 3 : limit}
+        />
+      )}
+    </div>
+  );
+}
+
+function PaywallModal({
+  loading,
+  onClose,
+  onUpgrade,
+  dailyLimit,
+}: {
+  loading: boolean;
+  onClose: () => void;
+  onUpgrade: () => void;
+  dailyLimit: number;
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Hero */}
+        <div className="bg-gradient-to-br from-[#0a66c2] to-[#084d94] p-8 text-white">
+          <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-medium backdrop-blur-sm">
+            <Sparkles className="h-3 w-3" />
+            7-day free trial · cancel anytime
+          </div>
+          <h2 className="mb-2 text-2xl font-bold">
+            You&apos;re crushing it.
+          </h2>
+          <p className="text-blue-100">
+            You&apos;ve used all {dailyLimit} of today&apos;s free posts.
+            Upgrade to Pro for unlimited generations, rewrites, and hashtag
+            suggestions.
+          </p>
+        </div>
+
+        {/* Body */}
+        <div className="p-6">
+          <ul className="mb-6 space-y-2 text-sm">
+            <li className="flex items-start gap-2 text-zinc-700">
+              <span className="mt-0.5 text-[#0a66c2]">✓</span>
+              <span>
+                <b>Unlimited posts</b> — never see this screen again
+              </span>
+            </li>
+            <li className="flex items-start gap-2 text-zinc-700">
+              <span className="mt-0.5 text-[#0a66c2]">✓</span>
+              <span>
+                <b>Rewrite presets</b> — punchier, shorter, longer, different hook
+              </span>
+            </li>
+            <li className="flex items-start gap-2 text-zinc-700">
+              <span className="mt-0.5 text-[#0a66c2]">✓</span>
+              <span>
+                <b>Hashtag suggestions</b> on every post
+              </span>
+            </li>
+            <li className="flex items-start gap-2 text-zinc-700">
+              <span className="mt-0.5 text-[#0a66c2]">✓</span>
+              <span>
+                <b>Priority generation speed</b>
+              </span>
+            </li>
+          </ul>
+
+          <div className="mb-4 flex items-baseline justify-between">
+            <div>
+              <span className="text-3xl font-bold text-zinc-900">$19</span>
+              <span className="text-zinc-500">/month after trial</span>
+            </div>
+            <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">
+              No card charged today
+            </span>
+          </div>
+
+          <button
+            onClick={onUpgrade}
+            disabled={loading}
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#0a66c2] px-4 py-3 font-medium text-white hover:bg-[#084d94] disabled:opacity-50"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Opening checkout…
+              </>
+            ) : (
+              <>Start 7-day free trial →</>
+            )}
+          </button>
+
+          <button
+            onClick={onClose}
+            className="mt-2 w-full rounded-lg px-4 py-2 text-sm text-zinc-500 hover:text-zinc-900"
+          >
+            No thanks, I&apos;ll wait until tomorrow
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
