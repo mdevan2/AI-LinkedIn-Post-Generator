@@ -24,6 +24,9 @@ export function getWebhookVerifier(): Webhook {
   if (!POLAR_WEBHOOK_SECRET) {
     throw new Error("POLAR_WEBHOOK_SECRET is not set");
   }
-  // Polar uses Standard Webhooks spec. The secret is base64-encoded with `whsec_` prefix.
-  return new Webhook(POLAR_WEBHOOK_SECRET);
+  // Polar follows the Standard Webhooks spec but prefixes its signing secret
+  // with `polar_whs_` (vs the spec's `whsec_`). Strip it so the underlying
+  // base64-encoded key is what's passed to the verifier.
+  const secret = POLAR_WEBHOOK_SECRET.replace(/^polar_whs_/, "");
+  return new Webhook(secret);
 }
