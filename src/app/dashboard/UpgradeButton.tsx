@@ -12,7 +12,7 @@ export default function UpgradeButton({
   async function handleClick() {
     setLoading(true);
     const endpoint =
-      plan === "pro" ? "/api/stripe/portal" : "/api/stripe/checkout";
+      plan === "pro" ? "/api/billing/portal" : "/api/billing/checkout";
     const res = await fetch(endpoint, { method: "POST" });
     const { url, error } = await res.json();
     if (error) {

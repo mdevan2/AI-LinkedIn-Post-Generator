@@ -6,9 +6,9 @@ A production-ready SaaS that generates viral LinkedIn posts using Claude.
 ## Stack
 
 - **Next.js 16** (App Router, Turbopack)
-- **Supabase** — auth (Google + magic link) + Postgres + RLS
+- **Supabase** — auth (magic link + Google) + Postgres + RLS
 - **Claude Sonnet 4.5** via Anthropic SDK (with prompt caching → ~90% cheaper)
-- **Stripe** — subscription billing + webhooks
+- **LemonSqueezy** — Merchant of Record billing (worldwide, handles all VAT)
 - **Tailwind v4** — styling
 - **Lucide** — icons
 - Deploys to **Vercel** in one click
@@ -17,38 +17,36 @@ A production-ready SaaS that generates viral LinkedIn posts using Claude.
 
 ## 🚀 Setup (≈30 minutes total)
 
+For a click-by-click walkthrough see **`SETUP_GUIDE.md`**.
+
 ### 1. Supabase
 
 1. Create a project at https://supabase.com
 2. Open **SQL Editor** → run the contents of `supabase/schema.sql`
-3. **Authentication → Providers**:
-   - Enable **Email** (magic link)
-   - (Optional) Enable **Google** — add your Google OAuth client ID/secret
+3. **Authentication → Providers**: enable **Email** (magic link); turn off "Confirm email" for dev
 4. **Authentication → URL Configuration**:
    - Site URL: `http://localhost:3000` (then your prod URL after deploy)
-   - Redirect URLs: add `http://localhost:3000/auth/callback` and your prod equivalent
-5. **Project Settings → API** — copy:
-   - `Project URL` → `NEXT_PUBLIC_SUPABASE_URL`
-   - `anon public` → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-   - `service_role` → `SUPABASE_SERVICE_ROLE_KEY` (server-only, never expose)
+   - Redirect URLs: add `http://localhost:3000/auth/callback`
+5. **Project Settings → API** — copy publishable + secret keys
 
 ### 2. Anthropic (Claude API)
 
 1. Get a key at https://console.anthropic.com
-2. Add credits ($5 is plenty to start — caching keeps costs ~$0.001/post)
+2. Add credits ($5 is plenty — caching keeps costs ~$0.001/post)
 3. Copy key → `ANTHROPIC_API_KEY`
 
-### 3. Stripe
+### 3. LemonSqueezy (billing — worldwide, replaces Stripe for non-US/EU sellers)
 
-1. Create account at https://stripe.com
-2. **Products → New Product**: "PostPilot Pro", $19/mo recurring
-3. Copy the **price ID** (`price_…`) → `NEXT_PUBLIC_STRIPE_PRICE_ID_PRO`
-4. **Developers → API Keys**: copy secret key → `STRIPE_SECRET_KEY`
-5. **Developers → Webhooks → Add endpoint**:
-   - URL (after deploy): `https://yourdomain.com/api/stripe/webhook`
-   - Events: `checkout.session.completed`, `customer.subscription.created`,
-     `customer.subscription.updated`, `customer.subscription.deleted`
-   - Copy signing secret → `STRIPE_WEBHOOK_SECRET`
+1. Sign up at https://www.lemonsqueezy.com → create a Store
+2. Switch to **Test mode** (top-right toggle)
+3. **Products → New product**: Subscription, "PostPilot Pro", $19/mo
+4. Copy the **Variant ID** → `LS_VARIANT_ID_PRO`
+5. Copy your **Store ID** from settings → `LS_STORE_ID`
+6. **Settings → API → Create API key** → `LS_API_KEY`
+7. **Settings → Webhooks** (after Vercel deploy):
+   - URL: `https://yourdomain.com/api/billing/webhook`
+   - Events: `subscription_created`, `subscription_updated`, `subscription_cancelled`, `subscription_resumed`, `subscription_expired`, `subscription_paused`, `subscription_unpaused`
+   - Copy signing secret → `LS_WEBHOOK_SECRET`
 
 ### 4. Local dev
 
@@ -61,11 +59,6 @@ npm run dev
 
 Visit http://localhost:3000 — sign up, generate a post, you're live locally.
 
-For testing Stripe webhooks locally:
-```bash
-stripe listen --forward-to localhost:3000/api/stripe/webhook
-```
-
 ### 5. Deploy to Vercel
 
 1. Push this repo to GitHub
@@ -74,9 +67,9 @@ stripe listen --forward-to localhost:3000/api/stripe/webhook
 4. Set `NEXT_PUBLIC_APP_URL` to your prod URL (e.g. `https://postpilot.com`)
 5. Deploy
 6. Update Supabase **Site URL** + redirect URLs
-7. Update Stripe **webhook URL** to prod
+7. Set up LemonSqueezy webhook (step 3.7 above)
 
-Done. You're live and accepting payments.
+Done. You're live and accepting payments worldwide.
 
 ---
 
@@ -96,7 +89,7 @@ Done. You're live and accepting payments.
 
 ### Ongoing growth
 - [ ] **SEO**: blog posts targeting "linkedin post generator", "linkedin hook examples", etc.
-- [ ] **Affiliate**: 30% recurring commission for content creators
+- [ ] **Affiliate**: 30% recurring commission for content creators (LemonSqueezy has this built-in)
 - [ ] **Lifetime deal** on AppSumo at month 3 for a cash injection
 
 ### Pricing experiments to try
@@ -106,7 +99,8 @@ Done. You're live and accepting payments.
 ### Cost math (per user)
 - Claude Sonnet 4.5 with prompt caching: ~$0.001 per post
 - A Pro user generating 50 posts/mo costs you ~$0.05
-- Margin per Pro user: **~$18.95/mo** 🚀
+- LemonSqueezy fee: 5% + 50¢ = ~$1.45 per Pro user
+- **Net margin per Pro user: ~$17.50/mo** 🚀
 
 ---
 
@@ -117,20 +111,23 @@ src/
 ├── app/
 │   ├── api/
 │   │   ├── generate/route.ts       # Claude generation + usage tracking
+│   │   ├── rewrite/route.ts        # Rewrite an existing post
+│   │   ├── hashtags/route.ts       # Hashtag suggestions (Haiku)
 │   │   ├── posts/[id]/route.ts     # Delete a saved post
-│   │   └── stripe/
-│   │       ├── checkout/route.ts   # Create Stripe checkout session
-│   │       └── webhook/route.ts    # Sync subscription state
+│   │   └── billing/
+│   │       ├── checkout/route.ts   # LS hosted checkout
+│   │       ├── portal/route.ts     # LS customer portal
+│   │       └── webhook/route.ts    # LS webhook (HMAC SHA256 verified)
 │   ├── auth/callback/route.ts      # Supabase OAuth callback
-│   ├── dashboard/                  # Authed app (generator + history)
-│   ├── login/page.tsx              # Magic link + Google login
+│   ├── dashboard/                  # Authed app (generator + history + rewrite + hashtags)
+│   ├── login/page.tsx              # Magic link login
 │   ├── pricing/page.tsx
 │   ├── page.tsx                    # Landing page
 │   └── layout.tsx
 ├── lib/
 │   ├── anthropic.ts                # Claude client + system prompt
+│   ├── lemonsqueezy.ts             # LS client init + IDs
 │   ├── plans.ts                    # Plan limits config
-│   ├── stripe.ts                   # Stripe client
 │   ├── supabase/{client,server,middleware}.ts
 │   └── utils.ts
 ├── proxy.ts                        # Auth refresh (Next.js 16: middleware → proxy)
@@ -140,7 +137,7 @@ supabase/schema.sql                 # Run this in Supabase SQL editor
 ## Customizing
 
 - **Different tone/style**: edit `LINKEDIN_SYSTEM_PROMPT` in `src/lib/anthropic.ts`
-- **Different price**: change `PLANS.pro.price` in `src/lib/plans.ts`
+- **Different price**: change `PLANS.pro.price` in `src/lib/plans.ts` (and the LS variant)
 - **Different daily limit**: change `PLANS.free.dailyLimit`
 - **Brand colors**: edit `--brand` in `src/app/globals.css`
 - **Different niche** (Twitter, blog, email, etc.): clone repo, swap the system prompt + UI labels — same architecture

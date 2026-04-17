@@ -94,42 +94,44 @@ If you want Google sign-in:
 
 ---
 
-## PART 3 — Stripe (15 min)
+## PART 3 — LemonSqueezy (10 min)
 
-### 3.1 Account setup
+> **Why not Stripe?** Stripe doesn't accept sellers from many countries (Morocco, etc).
+> LemonSqueezy is a **Merchant of Record** — they collect, remit, and report all global VAT/sales tax for you. Available worldwide. Standard choice for solo SaaS founders outside the US/EU.
+> Fee: 5% + 50¢ per transaction (vs Stripe's 2.9% + 30¢, but LS handles all tax compliance).
 
-1. Go to **https://stripe.com** → Sign up
-2. Activate your account (you'll need business info — for sole proprietorship, your name/address is fine)
-3. While Stripe verifies you, you can use **Test Mode** to develop
+### 3.1 Account + Store
 
-### 3.2 Create the Pro product
+1. Sign up at **https://www.lemonsqueezy.com**
+2. Create a **Store** (you'll be prompted) — name it `PostPilot`
+3. Fill in your business details (your name + Morocco address is fine for sole proprietor)
+4. Add **payout details** (Wise or local bank — Wise is fastest for Morocco)
+5. Note your **Store ID** at https://app.lemonsqueezy.com/settings/stores (it's the small number next to the store name)
 
-1. **Products → Catalog** → **+ Add product**
-2. Name: `PostPilot Pro`
-3. Description: `Unlimited LinkedIn posts, hashtags, and rewrites.`
-4. **Pricing** section:
-   - Recurring
-   - Amount: `19.00` USD
-   - Billing period: Monthly
-5. Click **Save**
-6. On the product page, find the **Price ID** (looks like `price_1Pxx...`) — copy it
+### 3.2 Switch to test mode
 
-### 3.3 Get your API keys
+Top right header → toggle **"Test mode"** ON (orange badge). Real cards won't be charged.
 
-1. **Developers → API keys**
-2. Make sure you're in **Test mode** for now (toggle top right)
-3. Copy **Secret key** (`sk_test_...`)
+### 3.3 Create the Pro product
 
-### 3.4 Set up the webhook (after deploy)
+1. **Store → Products** → **+ New product**
+2. **Name**: `PostPilot Pro`
+3. **Type**: Subscription
+4. **Description**: `Unlimited AI-generated LinkedIn posts, hashtags, and rewrites.`
+5. **Variant** (default): Price `$19.00` USD, **Renewal interval**: Monthly
+6. Click **Publish** (top right)
+7. Open the product → **Variants** tab → copy the **Variant ID** (a number, e.g. `123456`)
 
-You'll do this AFTER deploying to Vercel because you need the production URL. Skip for now.
+### 3.4 Get your API key
 
-For local dev later:
-```bash
-stripe login
-stripe listen --forward-to localhost:3000/api/stripe/webhook
-# copy the signing secret it prints (whsec_...)
-```
+1. Open https://app.lemonsqueezy.com/settings/api
+2. Click **+ Create API key**
+3. Name: `postpilot`
+4. Copy the key (you'll only see it once) — looks like `eyJ0eXAiOiJKV1QiLCJh...`
+
+### 3.5 Set up the webhook (after Vercel deploy)
+
+Skip until you have a public URL from Vercel. We'll do this in step 5.4.
 
 ---
 
@@ -139,7 +141,8 @@ stripe listen --forward-to localhost:3000/api/stripe/webhook
 
 ```bash
 cd D:\PROJECTS\ideesProjects\postpilot
-copy .env.example .env.local
+copy .env.example .env.local      # Windows
+# or: cp .env.example .env.local  # macOS/Linux
 ```
 
 Open `.env.local` in any editor and fill in:
@@ -151,9 +154,10 @@ SUPABASE_SERVICE_ROLE_KEY=eyJ...your-service-role-key
 
 ANTHROPIC_API_KEY=sk-ant-...your-key
 
-STRIPE_SECRET_KEY=sk_test_...your-key
-STRIPE_WEBHOOK_SECRET=          # leave blank until step 5
-NEXT_PUBLIC_STRIPE_PRICE_ID_PRO=price_...your-price-id
+LS_API_KEY=eyJ0eXAi...your-lemonsqueezy-api-key
+LS_STORE_ID=12345              # your store id (number)
+LS_VARIANT_ID_PRO=67890        # the Pro variant id (number)
+LS_WEBHOOK_SECRET=             # leave blank until step 5.4
 
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 ```
@@ -192,10 +196,11 @@ Open http://localhost:3000
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - `SUPABASE_SERVICE_ROLE_KEY`
    - `ANTHROPIC_API_KEY`
-   - `STRIPE_SECRET_KEY`
-   - `NEXT_PUBLIC_STRIPE_PRICE_ID_PRO`
+   - `LS_API_KEY`
+   - `LS_STORE_ID`
+   - `LS_VARIANT_ID_PRO`
    - `NEXT_PUBLIC_APP_URL` → set to `https://postpilot-YOURNAME.vercel.app` (you'll see your real URL after first deploy)
-   - Skip `STRIPE_WEBHOOK_SECRET` for now
+   - Skip `LS_WEBHOOK_SECRET` for now
 6. Click **Deploy**
 7. Wait ~2 minutes
 
@@ -212,18 +217,21 @@ Open http://localhost:3000
 3. Add to **Redirect URLs**: `https://YOUR-VERCEL-URL/auth/callback`
 4. Save
 
-### 5.4 Set up Stripe webhook
+### 5.4 Set up LemonSqueezy webhook
 
-1. Stripe → **Developers → Webhooks → + Add endpoint**
-2. **Endpoint URL**: `https://YOUR-VERCEL-URL/api/stripe/webhook`
-3. **Events to send** — select these 4:
-   - `checkout.session.completed`
-   - `customer.subscription.created`
-   - `customer.subscription.updated`
-   - `customer.subscription.deleted`
-4. Click **Add endpoint**
-5. On the new endpoint page, **Signing secret** → click "Reveal" → copy
-6. Vercel → **Settings → Environment Variables** → add `STRIPE_WEBHOOK_SECRET` = the value you just copied
+1. Open https://app.lemonsqueezy.com/settings/webhooks → **+ New webhook**
+2. **Callback URL**: `https://YOUR-VERCEL-URL/api/billing/webhook`
+3. **Signing secret**: click **Generate** (or pick your own random string) — copy it
+4. **Events to send** — select these:
+   - `subscription_created`
+   - `subscription_updated`
+   - `subscription_cancelled`
+   - `subscription_resumed`
+   - `subscription_expired`
+   - `subscription_paused`
+   - `subscription_unpaused`
+5. Click **Save**
+6. Vercel → **Settings → Environment Variables** → add `LS_WEBHOOK_SECRET` = the value from step 3
 7. Vercel → **Deployments** → ⋯ → Redeploy
 
 ### 5.5 Test end-to-end in production
@@ -231,8 +239,8 @@ Open http://localhost:3000
 1. Open your Vercel URL in an **incognito window**
 2. Sign up with your real email
 3. Generate a post — should work
-4. Click **Upgrade to Pro**
-5. Use Stripe test card: `4242 4242 4242 4242`, any future expiry, any CVC, any ZIP
+4. Click **Upgrade to Pro** → you'll be redirected to LemonSqueezy hosted checkout
+5. Use a LemonSqueezy **test card**: `4242 4242 4242 4242`, any future expiry, any CVC
 6. After checkout completes, you should land back on `/dashboard` with the **PRO** badge
 7. Generate 4 posts in a row — no daily limit message should appear ✅
 
@@ -242,14 +250,12 @@ Open http://localhost:3000
 
 When you're ready to take real money:
 
-1. Stripe → toggle from **Test Mode** to **Live Mode** (top right)
-2. Activate your Stripe account (provide bank details, ID verification)
-3. Recreate the **PostPilot Pro** product in Live mode
-4. Get the new **live** API keys + price ID + webhook secret
-5. Update Vercel env vars with live values
-6. Redeploy
-7. (Optional) Buy a custom domain at Namecheap or Porkbun (~$12/yr) → add it in Vercel → Settings → Domains
-8. Update Supabase Site URL + Stripe webhook URL to the custom domain
+1. LemonSqueezy → toggle off **Test mode** (top right)
+2. Confirm your store is approved (LS reviews new stores within 1-2 days)
+3. The same Pro variant works in live mode — no need to recreate
+4. The webhook on the same endpoint will start receiving live events
+5. (Optional) Buy a custom domain at Namecheap or Porkbun (~$12/yr) → add it in Vercel → Settings → Domains
+6. Update Supabase Site URL + LemonSqueezy webhook URL to the custom domain
 
 You're now live and accepting real payments. 🎉
 
@@ -258,14 +264,14 @@ You're now live and accepting real payments. 🎉
 ## Troubleshooting
 
 ### "Invalid signature" from webhook
-The webhook signing secret is wrong. Re-copy from Stripe and redeploy.
+The webhook signing secret is wrong. Re-copy from LemonSqueezy webhook settings and redeploy.
 
 ### Magic link email not arriving
 - Check spam folder
 - Supabase Free includes 4 emails/hour SMTP. Set up a custom SMTP (Resend, Postmark) under **Authentication → Emails → SMTP Settings** — recommended before launch.
 
 ### "Daily limit reached" but I'm Pro
-The webhook didn't fire. Check Stripe → Webhooks → your endpoint → recent deliveries. Re-send the failed `customer.subscription.created` event manually.
+The webhook didn't fire. Check LemonSqueezy → Settings → Webhooks → click your webhook → "Logs" tab to see recent deliveries. Re-send the failed `subscription_created` event manually.
 
 ### Build fails on Vercel
 Most often: a missing env var. Check the build log for the exact name.

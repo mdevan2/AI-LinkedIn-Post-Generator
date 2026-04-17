@@ -60,18 +60,22 @@ export default function LoginPage() {
             Sign in to start generating posts. We use a magic link — no password.
           </p>
 
-          <button
-            onClick={handleGoogleLogin}
-            className="mb-4 flex w-full items-center justify-center gap-2 rounded-lg border border-zinc-300 bg-white px-4 py-2.5 font-medium hover:bg-zinc-50"
-          >
-            <GoogleIcon /> Continue with Google
-          </button>
-
-          <div className="my-4 flex items-center gap-2 text-xs text-zinc-400">
-            <div className="h-px flex-1 bg-zinc-200" />
-            OR
-            <div className="h-px flex-1 bg-zinc-200" />
-          </div>
+          {/* Google login — uncomment once Google OAuth is configured in Supabase */}
+          {process.env.NEXT_PUBLIC_GOOGLE_LOGIN_ENABLED === "true" && (
+            <>
+              <button
+                onClick={handleGoogleLogin}
+                className="mb-4 flex w-full items-center justify-center gap-2 rounded-lg border border-zinc-300 bg-white px-4 py-2.5 font-medium hover:bg-zinc-50"
+              >
+                <GoogleIcon /> Continue with Google
+              </button>
+              <div className="my-4 flex items-center gap-2 text-xs text-zinc-400">
+                <div className="h-px flex-1 bg-zinc-200" />
+                OR
+                <div className="h-px flex-1 bg-zinc-200" />
+              </div>
+            </>
+          )}
 
           {status === "sent" ? (
             <div className="rounded-lg bg-green-50 p-4 text-sm text-green-700">
