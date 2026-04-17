@@ -7,9 +7,9 @@ create table if not exists public.profiles (
   email text,
   full_name text,
   plan text not null default 'free' check (plan in ('free', 'pro')),
-  ls_customer_id text unique,
-  ls_subscription_id text unique,
-  ls_variant_id text,
+  polar_customer_id text unique,
+  polar_subscription_id text unique,
+  polar_product_id text,
   subscription_status text,
   current_period_end timestamptz,
   created_at timestamptz not null default now()

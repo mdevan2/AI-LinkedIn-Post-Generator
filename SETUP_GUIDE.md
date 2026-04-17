@@ -94,40 +94,45 @@ If you want Google sign-in:
 
 ---
 
-## PART 3 — LemonSqueezy (10 min)
+## PART 3 — Polar.sh (10 min)
 
-> **Why not Stripe?** Stripe doesn't accept sellers from many countries (Morocco, etc).
-> LemonSqueezy is a **Merchant of Record** — they collect, remit, and report all global VAT/sales tax for you. Available worldwide. Standard choice for solo SaaS founders outside the US/EU.
-> Fee: 5% + 50¢ per transaction (vs Stripe's 2.9% + 30¢, but LS handles all tax compliance).
+> **Why Polar instead of Stripe?** Stripe doesn't accept sellers from many countries (Morocco, etc).
+> Polar is a **Merchant of Record** — they collect, remit, and report all global VAT/sales tax for you. Available worldwide via GitHub login. Built specifically for solo SaaS founders.
+> Fee: 4% + 40¢ per transaction (vs Stripe's 2.9% + 30¢, but Polar handles all tax compliance).
 
-### 3.1 Account + Store
+### 3.1 Account + Organization
 
-1. Sign up at **https://www.lemonsqueezy.com**
-2. Create a **Store** (you'll be prompted) — name it `PostPilot`
-3. Fill in your business details (your name + Morocco address is fine for sole proprietor)
-4. Add **payout details** (Wise or local bank — Wise is fastest for Morocco)
-5. Note your **Store ID** at https://app.lemonsqueezy.com/settings/stores (it's the small number next to the store name)
+1. Sign up at **https://polar.sh** (one-click via GitHub)
+2. Fill the onboarding form:
+   - **Name**: PostPilot
+   - **Slug**: `usepostpilot` (or any free slug)
+   - **Country**: Morocco
+3. On the next step:
+   - **What are you selling**: Software / SaaS
+   - **Description**: `AI tool that generates viral LinkedIn posts in seconds.`
+   - **Pricing model**: Subscription
+   - **Support email**: your email
+4. Click **Launch Dashboard**
 
-### 3.2 Switch to test mode
+### 3.2 Switch to Sandbox mode
 
-Top right header → toggle **"Test mode"** ON (orange badge). Real cards won't be charged.
+Top right header → confirm you're in **Sandbox** (test) mode. Real cards won't be charged.
 
 ### 3.3 Create the Pro product
 
-1. **Store → Products** → **+ New product**
+1. **Products → + New Product**
 2. **Name**: `PostPilot Pro`
-3. **Type**: Subscription
-4. **Description**: `Unlimited AI-generated LinkedIn posts, hashtags, and rewrites.`
-5. **Variant** (default): Price `$19.00` USD, **Renewal interval**: Monthly
-6. Click **Publish** (top right)
-7. Open the product → **Variants** tab → copy the **Variant ID** (a number, e.g. `123456`)
+3. **Description**: `Unlimited AI-generated LinkedIn posts, hashtags, and rewrites.`
+4. **Pricing**: Recurring → `$19.00` USD / Monthly
+5. Click **Create**
+6. Copy the **Product ID** from the URL (a UUID like `92ef07c5-b379-...`)
 
-### 3.4 Get your API key
+### 3.4 Get your access token
 
-1. Open https://app.lemonsqueezy.com/settings/api
-2. Click **+ Create API key**
-3. Name: `postpilot`
-4. Copy the key (you'll only see it once) — looks like `eyJ0eXAiOiJKV1QiLCJh...`
+1. **Settings → API tokens → + New token**
+2. Name: `postpilot`
+3. Scopes: leave default (full access)
+4. Copy the token (starts with `polar_oat_...` or `polar_sk_...`)
 
 ### 3.5 Set up the webhook (after Vercel deploy)
 
@@ -154,10 +159,10 @@ SUPABASE_SERVICE_ROLE_KEY=eyJ...your-service-role-key
 
 ANTHROPIC_API_KEY=sk-ant-...your-key
 
-LS_API_KEY=eyJ0eXAi...your-lemonsqueezy-api-key
-LS_STORE_ID=12345              # your store id (number)
-LS_VARIANT_ID_PRO=67890        # the Pro variant id (number)
-LS_WEBHOOK_SECRET=             # leave blank until step 5.4
+POLAR_ACCESS_TOKEN=polar_oat_...your-token
+POLAR_PRODUCT_ID_PRO=92ef07c5-...your-product-uuid
+POLAR_WEBHOOK_SECRET=          # leave blank until step 5.4
+POLAR_SERVER=sandbox           # change to "production" when going live
 
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 ```
@@ -196,11 +201,11 @@ Open http://localhost:3000
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - `SUPABASE_SERVICE_ROLE_KEY`
    - `ANTHROPIC_API_KEY`
-   - `LS_API_KEY`
-   - `LS_STORE_ID`
-   - `LS_VARIANT_ID_PRO`
+   - `POLAR_ACCESS_TOKEN`
+   - `POLAR_PRODUCT_ID_PRO`
+   - `POLAR_SERVER` (set to `production` for the live deployment)
    - `NEXT_PUBLIC_APP_URL` → set to `https://postpilot-YOURNAME.vercel.app` (you'll see your real URL after first deploy)
-   - Skip `LS_WEBHOOK_SECRET` for now
+   - Skip `POLAR_WEBHOOK_SECRET` for now
 6. Click **Deploy**
 7. Wait ~2 minutes
 
@@ -217,21 +222,19 @@ Open http://localhost:3000
 3. Add to **Redirect URLs**: `https://YOUR-VERCEL-URL/auth/callback`
 4. Save
 
-### 5.4 Set up LemonSqueezy webhook
+### 5.4 Set up Polar webhook
 
-1. Open https://app.lemonsqueezy.com/settings/webhooks → **+ New webhook**
-2. **Callback URL**: `https://YOUR-VERCEL-URL/api/billing/webhook`
-3. **Signing secret**: click **Generate** (or pick your own random string) — copy it
-4. **Events to send** — select these:
-   - `subscription_created`
-   - `subscription_updated`
-   - `subscription_cancelled`
-   - `subscription_resumed`
-   - `subscription_expired`
-   - `subscription_paused`
-   - `subscription_unpaused`
-5. Click **Save**
-6. Vercel → **Settings → Environment Variables** → add `LS_WEBHOOK_SECRET` = the value from step 3
+1. Open Polar dashboard → **Settings → Webhooks → + New webhook**
+2. **Endpoint URL**: `https://YOUR-VERCEL-URL/api/billing/webhook`
+3. **Format**: Raw (Standard Webhooks spec)
+4. **Events** — select:
+   - `subscription.created`
+   - `subscription.updated`
+   - `subscription.canceled`
+   - `subscription.revoked`
+   - `subscription.uncanceled`
+5. Click **Save** → copy the **signing secret** (starts with `whsec_...`)
+6. Vercel → **Settings → Environment Variables** → add `POLAR_WEBHOOK_SECRET` = the value from step 5
 7. Vercel → **Deployments** → ⋯ → Redeploy
 
 ### 5.5 Test end-to-end in production
@@ -239,8 +242,8 @@ Open http://localhost:3000
 1. Open your Vercel URL in an **incognito window**
 2. Sign up with your real email
 3. Generate a post — should work
-4. Click **Upgrade to Pro** → you'll be redirected to LemonSqueezy hosted checkout
-5. Use a LemonSqueezy **test card**: `4242 4242 4242 4242`, any future expiry, any CVC
+4. Click **Upgrade to Pro** → you'll be redirected to Polar hosted checkout
+5. Use a **test card**: `4242 4242 4242 4242`, any future expiry, any CVC
 6. After checkout completes, you should land back on `/dashboard` with the **PRO** badge
 7. Generate 4 posts in a row — no daily limit message should appear ✅
 
@@ -250,12 +253,13 @@ Open http://localhost:3000
 
 When you're ready to take real money:
 
-1. LemonSqueezy → toggle off **Test mode** (top right)
-2. Confirm your store is approved (LS reviews new stores within 1-2 days)
-3. The same Pro variant works in live mode — no need to recreate
-4. The webhook on the same endpoint will start receiving live events
-5. (Optional) Buy a custom domain at Namecheap or Porkbun (~$12/yr) → add it in Vercel → Settings → Domains
-6. Update Supabase Site URL + LemonSqueezy webhook URL to the custom domain
+1. Polar dashboard → toggle off **Sandbox** mode (top right)
+2. Recreate the **PostPilot Pro** product in Production mode (sandbox products don't carry over)
+3. Get the new **production** Product ID + Access Token + Webhook secret
+4. Update Vercel env vars: `POLAR_PRODUCT_ID_PRO`, `POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET`, set `POLAR_SERVER=production`
+5. Recreate the webhook in Production mode pointing at your prod URL
+6. (Optional) Buy a custom domain at Namecheap or Porkbun (~$12/yr) → add in Vercel → Settings → Domains
+7. Update Supabase Site URL + Polar webhook URL to the custom domain
 
 You're now live and accepting real payments. 🎉
 
@@ -264,14 +268,14 @@ You're now live and accepting real payments. 🎉
 ## Troubleshooting
 
 ### "Invalid signature" from webhook
-The webhook signing secret is wrong. Re-copy from LemonSqueezy webhook settings and redeploy.
+The webhook signing secret is wrong. Re-copy from Polar → Settings → Webhooks → click your webhook → reveal secret. Redeploy after updating.
 
 ### Magic link email not arriving
 - Check spam folder
 - Supabase Free includes 4 emails/hour SMTP. Set up a custom SMTP (Resend, Postmark) under **Authentication → Emails → SMTP Settings** — recommended before launch.
 
 ### "Daily limit reached" but I'm Pro
-The webhook didn't fire. Check LemonSqueezy → Settings → Webhooks → click your webhook → "Logs" tab to see recent deliveries. Re-send the failed `subscription_created` event manually.
+The webhook didn't fire. Check Polar → Settings → Webhooks → click your webhook → "Deliveries" tab to see recent attempts. Re-send the failed `subscription.created` event manually.
 
 ### Build fails on Vercel
 Most often: a missing env var. Check the build log for the exact name.

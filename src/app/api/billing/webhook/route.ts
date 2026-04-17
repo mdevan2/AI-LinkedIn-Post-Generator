@@ -1,131 +1,109 @@
 import { NextResponse } from "next/server";
-import crypto from "crypto";
 import { createAdminClient } from "@/lib/supabase/server";
-import { LS_WEBHOOK_SECRET } from "@/lib/lemonsqueezy";
+import { getWebhookVerifier } from "@/lib/polar";
+import { WebhookVerificationError } from "standardwebhooks";
 
-// LemonSqueezy webhook events we care about
-type LSEventName =
-  | "subscription_created"
-  | "subscription_updated"
-  | "subscription_cancelled"
-  | "subscription_resumed"
-  | "subscription_expired"
-  | "subscription_paused"
-  | "subscription_unpaused"
-  | "order_created";
+// Polar event types we care about
+type PolarEventType =
+  | "subscription.created"
+  | "subscription.updated"
+  | "subscription.canceled"
+  | "subscription.revoked"
+  | "subscription.uncanceled"
+  | "order.created"
+  | "checkout.created"
+  | "checkout.updated";
 
-type LSWebhookPayload = {
-  meta: {
-    event_name: LSEventName;
-    custom_data?: { user_id?: string };
-  };
-  data: {
+type PolarSubscription = {
+  id: string;
+  status: string; // active | canceled | past_due | unpaid | incomplete | trialing | paused
+  customer_id: string;
+  product_id: string;
+  current_period_end: string | null;
+  ends_at: string | null;
+  cancel_at_period_end: boolean;
+  customer?: {
     id: string;
-    type: string;
-    attributes: {
-      status?: string;
-      customer_id?: number;
-      variant_id?: number;
-      renews_at?: string | null;
-      ends_at?: string | null;
-      [k: string]: unknown;
-    };
+    email: string;
+    external_id: string | null;
   };
+  metadata?: Record<string, string | number | boolean>;
+};
+
+type PolarWebhookEvent = {
+  type: PolarEventType;
+  data: PolarSubscription | Record<string, unknown>;
 };
 
 export async function POST(request: Request) {
-  if (!LS_WEBHOOK_SECRET) {
+  const raw = await request.text();
+
+  const headers: Record<string, string> = {};
+  request.headers.forEach((value, key) => {
+    headers[key.toLowerCase()] = value;
+  });
+
+  let event: PolarWebhookEvent;
+  try {
+    const verifier = getWebhookVerifier();
+    event = verifier.verify(raw, headers) as PolarWebhookEvent;
+  } catch (err) {
+    if (err instanceof WebhookVerificationError) {
+      console.error("Polar webhook signature invalid:", err.message);
+      return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
+    }
+    console.error("Polar webhook config error:", err);
     return NextResponse.json(
-      { error: "LS_WEBHOOK_SECRET not set" },
+      { error: err instanceof Error ? err.message : "Webhook config error" },
       { status: 500 }
     );
   }
 
-  const raw = await request.text();
-  const signature = request.headers.get("x-signature");
-  if (!signature) {
-    return NextResponse.json(
-      { error: "Missing x-signature header" },
-      { status: 400 }
-    );
+  const eventType = event.type;
+  const data = event.data as PolarSubscription;
+
+  // Only process subscription lifecycle events
+  if (!eventType.startsWith("subscription.")) {
+    return NextResponse.json({ received: true, ignored: eventType });
   }
 
-  // Verify HMAC SHA256 signature
-  const hmac = crypto.createHmac("sha256", LS_WEBHOOK_SECRET);
-  const digest = hmac.update(raw).digest("hex");
-  if (
-    !crypto.timingSafeEqual(
-      Buffer.from(digest, "hex"),
-      Buffer.from(signature, "hex")
-    )
-  ) {
-    return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
-  }
-
-  let payload: LSWebhookPayload;
-  try {
-    payload = JSON.parse(raw);
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
-  }
-
-  const eventName = payload.meta.event_name;
-  const userId = payload.meta.custom_data?.user_id;
-  const attrs = payload.data.attributes;
-  const subscriptionId = payload.data.id;
+  // Match user via externalCustomerId (we set this in checkout)
+  const userId =
+    data.customer?.external_id ??
+    (typeof data.metadata?.user_id === "string"
+      ? (data.metadata.user_id as string)
+      : null);
 
   if (!userId) {
     console.warn(
-      `LS webhook ${eventName} for ${payload.data.type} ${subscriptionId} missing user_id`
+      `Polar webhook ${eventType} missing user id for subscription ${data.id}`
     );
-    return NextResponse.json({ received: true, warning: "no user_id" });
+    return NextResponse.json({ received: true, warning: "no user id" });
   }
 
   const admin = createAdminClient();
 
-  // We only care about subscription lifecycle events. Order events can be ignored
-  // for now since we use subscription_created as the upgrade signal.
-  if (
-    eventName === "subscription_created" ||
-    eventName === "subscription_updated" ||
-    eventName === "subscription_resumed" ||
-    eventName === "subscription_unpaused"
-  ) {
-    const isActive =
-      attrs.status === "active" ||
-      attrs.status === "on_trial" ||
-      attrs.status === "past_due"; // grace period — keep them on Pro
+  // Determine plan based on status
+  // - active / trialing / past_due → keep on pro
+  // - canceled but not yet ended → still pro until ends_at
+  // - revoked / paused / unpaid → downgrade
+  const isPro =
+    data.status === "active" ||
+    data.status === "trialing" ||
+    data.status === "past_due" ||
+    (data.status === "canceled" && !!data.current_period_end);
 
-    await admin
-      .from("profiles")
-      .update({
-        plan: isActive ? "pro" : "free",
-        ls_customer_id: attrs.customer_id ? String(attrs.customer_id) : null,
-        ls_subscription_id: subscriptionId,
-        ls_variant_id: attrs.variant_id ? String(attrs.variant_id) : null,
-        subscription_status: attrs.status ?? null,
-        current_period_end: attrs.renews_at ?? attrs.ends_at ?? null,
-      })
-      .eq("id", userId);
-  } else if (
-    eventName === "subscription_cancelled" ||
-    eventName === "subscription_expired" ||
-    eventName === "subscription_paused"
-  ) {
-    // For "cancelled" the user keeps Pro until ends_at; downgrade only on "expired"
-    const downgrade =
-      eventName === "subscription_expired" ||
-      eventName === "subscription_paused";
+  await admin
+    .from("profiles")
+    .update({
+      plan: isPro ? "pro" : "free",
+      polar_customer_id: data.customer_id ?? null,
+      polar_subscription_id: data.id,
+      polar_product_id: data.product_id ?? null,
+      subscription_status: data.status ?? null,
+      current_period_end: data.current_period_end ?? data.ends_at ?? null,
+    })
+    .eq("id", userId);
 
-    await admin
-      .from("profiles")
-      .update({
-        plan: downgrade ? "free" : "pro",
-        subscription_status: attrs.status ?? null,
-        current_period_end: attrs.ends_at ?? attrs.renews_at ?? null,
-      })
-      .eq("id", userId);
-  }
-
-  return NextResponse.json({ received: true });
+  return NextResponse.json({ received: true, processed: eventType });
 }

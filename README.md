@@ -8,7 +8,7 @@ A production-ready SaaS that generates viral LinkedIn posts using Claude.
 - **Next.js 16** (App Router, Turbopack)
 - **Supabase** — auth (magic link + Google) + Postgres + RLS
 - **Claude Sonnet 4.5** via Anthropic SDK (with prompt caching → ~90% cheaper)
-- **LemonSqueezy** — Merchant of Record billing (worldwide, handles all VAT)
+- **Polar.sh** — Merchant of Record billing (worldwide, handles all VAT, 4% + 40¢)
 - **Tailwind v4** — styling
 - **Lucide** — icons
 - Deploys to **Vercel** in one click
@@ -35,18 +35,18 @@ For a click-by-click walkthrough see **`SETUP_GUIDE.md`**.
 2. Add credits ($5 is plenty — caching keeps costs ~$0.001/post)
 3. Copy key → `ANTHROPIC_API_KEY`
 
-### 3. LemonSqueezy (billing — worldwide, replaces Stripe for non-US/EU sellers)
+### 3. Polar.sh (billing — worldwide MoR, replaces Stripe for non-US/EU sellers)
 
-1. Sign up at https://www.lemonsqueezy.com → create a Store
-2. Switch to **Test mode** (top-right toggle)
-3. **Products → New product**: Subscription, "PostPilot Pro", $19/mo
-4. Copy the **Variant ID** → `LS_VARIANT_ID_PRO`
-5. Copy your **Store ID** from settings → `LS_STORE_ID`
-6. **Settings → API → Create API key** → `LS_API_KEY`
-7. **Settings → Webhooks** (after Vercel deploy):
+1. Sign up at https://polar.sh (just GitHub login)
+2. Switch to **Sandbox** mode (top right toggle)
+3. **Products → + New Product**: Subscription, "PostPilot Pro", $19/mo
+4. Copy the **Product ID** (UUID from URL) → `POLAR_PRODUCT_ID_PRO`
+5. **Settings → API tokens → + New token** → `POLAR_ACCESS_TOKEN`
+6. **Settings → Webhooks** (after Vercel deploy):
    - URL: `https://yourdomain.com/api/billing/webhook`
-   - Events: `subscription_created`, `subscription_updated`, `subscription_cancelled`, `subscription_resumed`, `subscription_expired`, `subscription_paused`, `subscription_unpaused`
-   - Copy signing secret → `LS_WEBHOOK_SECRET`
+   - Format: **Raw** (Polar uses Standard Webhooks spec)
+   - Events: `subscription.created`, `subscription.updated`, `subscription.canceled`, `subscription.revoked`, `subscription.uncanceled`
+   - Copy signing secret → `POLAR_WEBHOOK_SECRET`
 
 ### 4. Local dev
 
@@ -67,7 +67,7 @@ Visit http://localhost:3000 — sign up, generate a post, you're live locally.
 4. Set `NEXT_PUBLIC_APP_URL` to your prod URL (e.g. `https://postpilot.com`)
 5. Deploy
 6. Update Supabase **Site URL** + redirect URLs
-7. Set up LemonSqueezy webhook (step 3.7 above)
+7. Set up Polar webhook (step 3.6 above)
 
 Done. You're live and accepting payments worldwide.
 
@@ -89,7 +89,7 @@ Done. You're live and accepting payments worldwide.
 
 ### Ongoing growth
 - [ ] **SEO**: blog posts targeting "linkedin post generator", "linkedin hook examples", etc.
-- [ ] **Affiliate**: 30% recurring commission for content creators (LemonSqueezy has this built-in)
+- [ ] **Affiliate**: Polar has built-in affiliate tracking — set up at 30% recurring
 - [ ] **Lifetime deal** on AppSumo at month 3 for a cash injection
 
 ### Pricing experiments to try
@@ -99,8 +99,8 @@ Done. You're live and accepting payments worldwide.
 ### Cost math (per user)
 - Claude Sonnet 4.5 with prompt caching: ~$0.001 per post
 - A Pro user generating 50 posts/mo costs you ~$0.05
-- LemonSqueezy fee: 5% + 50¢ = ~$1.45 per Pro user
-- **Net margin per Pro user: ~$17.50/mo** 🚀
+- Polar fee: 4% + 40¢ = ~$1.16 per Pro user
+- **Net margin per Pro user: ~$17.80/mo** 🚀
 
 ---
 
@@ -115,9 +115,9 @@ src/
 │   │   ├── hashtags/route.ts       # Hashtag suggestions (Haiku)
 │   │   ├── posts/[id]/route.ts     # Delete a saved post
 │   │   └── billing/
-│   │       ├── checkout/route.ts   # LS hosted checkout
-│   │       ├── portal/route.ts     # LS customer portal
-│   │       └── webhook/route.ts    # LS webhook (HMAC SHA256 verified)
+│   │       ├── checkout/route.ts   # Polar checkout session
+│   │       ├── portal/route.ts     # Polar customer portal
+│   │       └── webhook/route.ts    # Polar webhook (Standard Webhooks verified)
 │   ├── auth/callback/route.ts      # Supabase OAuth callback
 │   ├── dashboard/                  # Authed app (generator + history + rewrite + hashtags)
 │   ├── login/page.tsx              # Magic link login
@@ -126,7 +126,7 @@ src/
 │   └── layout.tsx
 ├── lib/
 │   ├── anthropic.ts                # Claude client + system prompt
-│   ├── lemonsqueezy.ts             # LS client init + IDs
+│   ├── polar.ts                    # Polar SDK + webhook verifier
 │   ├── plans.ts                    # Plan limits config
 │   ├── supabase/{client,server,middleware}.ts
 │   └── utils.ts
@@ -137,7 +137,7 @@ supabase/schema.sql                 # Run this in Supabase SQL editor
 ## Customizing
 
 - **Different tone/style**: edit `LINKEDIN_SYSTEM_PROMPT` in `src/lib/anthropic.ts`
-- **Different price**: change `PLANS.pro.price` in `src/lib/plans.ts` (and the LS variant)
+- **Different price**: change `PLANS.pro.price` in `src/lib/plans.ts` (and the Polar product)
 - **Different daily limit**: change `PLANS.free.dailyLimit`
 - **Brand colors**: edit `--brand` in `src/app/globals.css`
 - **Different niche** (Twitter, blog, email, etc.): clone repo, swap the system prompt + UI labels — same architecture

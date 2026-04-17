@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getCustomer } from "@lemonsqueezy/lemonsqueezy.js";
-import { initLemonSqueezy } from "@/lib/lemonsqueezy";
+import { getPolar } from "@/lib/polar";
 
 export async function POST() {
   const supabase = await createClient();
@@ -12,40 +11,18 @@ export async function POST() {
     return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("ls_customer_id")
-    .eq("id", user.id)
-    .single();
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+  const polar = getPolar();
 
-  if (!profile?.ls_customer_id) {
-    return NextResponse.json(
-      { error: "No LemonSqueezy customer found. Subscribe first." },
-      { status: 400 }
-    );
+  try {
+    const session = await polar.customerSessions.create({
+      externalCustomerId: user.id,
+      returnUrl: `${appUrl}/dashboard`,
+    });
+    return NextResponse.json({ url: session.customerPortalUrl });
+  } catch (e) {
+    console.error("Polar createCustomerSession error:", e);
+    const message = e instanceof Error ? e.message : "Could not open portal";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
-
-  initLemonSqueezy();
-
-  const { data, error } = await getCustomer(profile.ls_customer_id);
-  if (error || !data) {
-    console.error("LS getCustomer error:", error);
-    return NextResponse.json(
-      { error: error?.message ?? "Could not fetch customer" },
-      { status: 500 }
-    );
-  }
-
-  const portalUrl = data.data.attributes.urls?.customer_portal;
-  if (!portalUrl) {
-    return NextResponse.json(
-      {
-        error:
-          "No customer portal available. Customer may not have an active subscription.",
-      },
-      { status: 400 }
-    );
-  }
-
-  return NextResponse.json({ url: portalUrl });
 }

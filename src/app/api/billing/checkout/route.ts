@@ -1,11 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { createCheckout } from "@lemonsqueezy/lemonsqueezy.js";
-import {
-  initLemonSqueezy,
-  LS_STORE_ID,
-  LS_VARIANT_ID_PRO,
-} from "@/lib/lemonsqueezy";
+import { getPolar, POLAR_PRODUCT_ID_PRO } from "@/lib/polar";
 
 export async function POST() {
   const supabase = await createClient();
@@ -16,42 +11,32 @@ export async function POST() {
     return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   }
 
-  if (!LS_STORE_ID || !LS_VARIANT_ID_PRO) {
+  if (!POLAR_PRODUCT_ID_PRO) {
     return NextResponse.json(
-      { error: "Billing not configured (LS_STORE_ID/LS_VARIANT_ID_PRO)" },
+      { error: "Billing not configured (POLAR_PRODUCT_ID_PRO)" },
       { status: 500 }
     );
   }
-
-  initLemonSqueezy();
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+  const polar = getPolar();
 
-  const { data, error } = await createCheckout(LS_STORE_ID, LS_VARIANT_ID_PRO, {
-    checkoutData: {
-      email: user.email ?? undefined,
-      // Pass the Supabase user id through so the webhook can match it back
-      custom: { user_id: user.id },
-    },
-    productOptions: {
-      redirectUrl: `${appUrl}/dashboard?checkout=success`,
-      receiptButtonText: "Back to PostPilot",
-      receiptLinkUrl: `${appUrl}/dashboard`,
-      receiptThankYouNote: "Thanks for upgrading to PostPilot Pro!",
-    },
-    checkoutOptions: {
-      embed: false,
-    },
-    testMode: process.env.NODE_ENV !== "production",
-  });
-
-  if (error || !data) {
-    console.error("LS createCheckout error:", error);
-    return NextResponse.json(
-      { error: error?.message ?? "Checkout creation failed" },
-      { status: 500 }
-    );
+  try {
+    const checkout = await polar.checkouts.create({
+      products: [POLAR_PRODUCT_ID_PRO],
+      customerEmail: user.email ?? undefined,
+      // External customer ID — Polar will reuse the same Polar customer record
+      // across checkouts for this user, and webhooks include it.
+      externalCustomerId: user.id,
+      successUrl: `${appUrl}/dashboard?checkout=success&checkout_id={CHECKOUT_ID}`,
+      // Mirror the Supabase user id into the subscription metadata so webhooks
+      // can match even if externalCustomerId is missing.
+      metadata: { user_id: user.id },
+    });
+    return NextResponse.json({ url: checkout.url });
+  } catch (e) {
+    console.error("Polar createCheckout error:", e);
+    const message = e instanceof Error ? e.message : "Checkout creation failed";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
-
-  return NextResponse.json({ url: data.data.attributes.url });
 }
