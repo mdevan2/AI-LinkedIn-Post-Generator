@@ -12,6 +12,8 @@ export const PLANS = {
   pro: {
     name: "Pro",
     price: 19,
+    annualPrice: 190,
+    annualMonthlyEquivalent: 15.83,
     trialDays: 7,
     dailyLimit: Infinity,
     features: [
@@ -26,3 +28,15 @@ export const PLANS = {
 } as const;
 
 export type PlanId = keyof typeof PLANS;
+export type BillingPeriod = "monthly" | "annual";
+
+// Admin emails that can access /admin dashboard. Comma-separated.
+export const ADMIN_EMAILS = (process.env.ADMIN_EMAILS ?? "s.wideit@gmail.com")
+  .split(",")
+  .map((e) => e.trim().toLowerCase())
+  .filter(Boolean);
+
+export function isAdmin(email?: string | null): boolean {
+  if (!email) return false;
+  return ADMIN_EMAILS.includes(email.toLowerCase());
+}

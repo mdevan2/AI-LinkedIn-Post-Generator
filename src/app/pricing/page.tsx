@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { PLANS } from "@/lib/plans";
-import { Check, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
+import PricingCards from "./PricingCards";
+
+export const metadata = { title: "Pricing — PostPilot" };
 
 export default function PricingPage() {
   return (
@@ -24,62 +27,27 @@ export default function PricingPage() {
         <div className="mb-12 text-center">
           <h1 className="mb-3 text-4xl font-bold">Pricing</h1>
           <p className="text-lg text-zinc-600">
-            Start free. Upgrade when you need more posts.
+            Start free. 7-day Pro trial. Cancel anytime.
           </p>
         </div>
 
-        <div className="grid gap-6 sm:grid-cols-2">
-          <div className="rounded-xl bg-white p-8 ring-1 ring-zinc-200">
-            <h3 className="mb-1 text-xl font-semibold">{PLANS.free.name}</h3>
-            <div className="mb-6">
-              <span className="text-4xl font-bold">${PLANS.free.price}</span>
-              <span className="text-zinc-500">/mo</span>
-            </div>
-            <ul className="mb-8 space-y-3 text-sm">
-              {PLANS.free.features.map((f) => (
-                <li key={f} className="flex items-start gap-2">
-                  <Check className="mt-0.5 h-4 w-4 flex-shrink-0" />
-                  {f}
-                </li>
-              ))}
-            </ul>
-            <Link
-              href="/login"
-              className="block rounded-lg bg-zinc-900 px-4 py-3 text-center font-medium text-white hover:bg-zinc-800"
-            >
-              Start free
-            </Link>
-          </div>
-
-          <div className="rounded-xl bg-[#0a66c2] p-8 text-white ring-2 ring-[#0a66c2]">
-            <h3 className="mb-1 text-xl font-semibold">{PLANS.pro.name}</h3>
-            <div className="mb-2">
-              <span className="text-4xl font-bold">${PLANS.pro.price}</span>
-              <span className="text-blue-100">/mo</span>
-            </div>
-            <p className="mb-6 text-sm text-blue-100">
-              Start with a 7-day free trial · cancel anytime
-            </p>
-            <ul className="mb-8 space-y-3 text-sm">
-              {PLANS.pro.features.map((f) => (
-                <li key={f} className="flex items-start gap-2">
-                  <Check className="mt-0.5 h-4 w-4 flex-shrink-0" />
-                  {f}
-                </li>
-              ))}
-            </ul>
-            <Link
-              href="/login"
-              className="block rounded-lg bg-white px-4 py-3 text-center font-medium text-[#0a66c2] hover:bg-zinc-100"
-            >
-              Start 7-day free trial
-            </Link>
-          </div>
-        </div>
+        <PricingCards
+          freePlan={{
+            name: PLANS.free.name,
+            price: PLANS.free.price,
+            features: [...PLANS.free.features],
+          }}
+          proPlan={{
+            name: PLANS.pro.name,
+            monthlyPrice: PLANS.pro.price,
+            annualPrice: PLANS.pro.annualPrice,
+            features: [...PLANS.pro.features],
+          }}
+        />
 
         <p className="mt-8 text-center text-sm text-zinc-500">
-          Cancel anytime. No long-term contracts. Billing handled by Polar
-          (Merchant of Record · they handle VAT worldwide).
+          Billing handled by Polar (Merchant of Record · they handle VAT
+          worldwide). 14-day refund on first charge — no questions asked.
         </p>
       </main>
     </div>

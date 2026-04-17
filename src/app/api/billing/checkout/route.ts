@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getPolar, POLAR_PRODUCT_ID_PRO } from "@/lib/polar";
+import {
+  getPolar,
+  POLAR_PRODUCT_ID_PRO_MONTHLY,
+  POLAR_PRODUCT_ID_PRO_ANNUAL,
+} from "@/lib/polar";
 
-export async function POST() {
+export async function POST(request: Request) {
   const supabase = await createClient();
   const {
     data: { user },
@@ -11,9 +15,17 @@ export async function POST() {
     return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   }
 
-  if (!POLAR_PRODUCT_ID_PRO) {
+  // Optional ?period=annual; defaults to monthly
+  const url = new URL(request.url);
+  const period = url.searchParams.get("period") === "annual" ? "annual" : "monthly";
+  const productId =
+    period === "annual"
+      ? POLAR_PRODUCT_ID_PRO_ANNUAL
+      : POLAR_PRODUCT_ID_PRO_MONTHLY;
+
+  if (!productId) {
     return NextResponse.json(
-      { error: "Billing not configured (POLAR_PRODUCT_ID_PRO)" },
+      { error: `Billing not configured (POLAR_PRODUCT_ID_PRO${period === "annual" ? "_ANNUAL" : ""})` },
       { status: 500 }
     );
   }
@@ -23,15 +35,11 @@ export async function POST() {
 
   try {
     const checkout = await polar.checkouts.create({
-      products: [POLAR_PRODUCT_ID_PRO],
+      products: [productId],
       customerEmail: user.email ?? undefined,
-      // External customer ID — Polar will reuse the same Polar customer record
-      // across checkouts for this user, and webhooks include it.
       externalCustomerId: user.id,
       successUrl: `${appUrl}/dashboard?checkout=success&checkout_id={CHECKOUT_ID}`,
-      // Mirror the Supabase user id into the subscription metadata so webhooks
-      // can match even if externalCustomerId is missing.
-      metadata: { user_id: user.id },
+      metadata: { user_id: user.id, period },
     });
     return NextResponse.json({ url: checkout.url });
   } catch (e) {

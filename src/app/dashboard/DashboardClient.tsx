@@ -6,11 +6,36 @@ import {
   Hash,
   Loader2,
   RefreshCw,
+  Send,
+  Share2,
   Sparkles,
   Trash2,
   X,
 } from "lucide-react";
 import { PLANS } from "@/lib/plans";
+
+const APP_URL =
+  typeof window !== "undefined" ? window.location.origin : "https://usepostpilot.app";
+
+function withWatermark(text: string): string {
+  return `${text}\n\n— made with PostPilot · ${APP_URL.replace(/^https?:\/\//, "")}`;
+}
+
+function shareToLinkedIn(text: string) {
+  // LinkedIn share-offsite + Sharing intent. The text itself can't be
+  // pre-filled by URL — LinkedIn dropped that param years ago. Best UX:
+  // copy the post (with watermark) to clipboard, then open compose.
+  navigator.clipboard.writeText(withWatermark(text));
+  window.open("https://www.linkedin.com/feed/?shareActive=true", "_blank");
+}
+
+function shareToX(text: string) {
+  // X allows pre-filling text via intent URL (limit ~280 chars; we truncate)
+  const trimmed = text.length > 220 ? text.slice(0, 217) + "…" : text;
+  const fullText = `${trimmed}\n\n→ usepostpilot.app`;
+  const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(fullText)}`;
+  window.open(url, "_blank");
+}
 
 type Post = {
   id: string;
@@ -299,6 +324,32 @@ export default function DashboardClient({
                   className="flex items-center gap-1 rounded-lg border border-zinc-300 px-3 py-1 text-xs font-medium hover:bg-zinc-50"
                 >
                   <Copy className="h-3 w-3" /> Copy
+                </button>
+                <button
+                  onClick={() =>
+                    shareToLinkedIn(
+                      hashtags
+                        ? `${output}\n\n${hashtags.join(" ")}`
+                        : output
+                    )
+                  }
+                  title="Copy + open LinkedIn compose"
+                  className="flex items-center gap-1 rounded-lg border border-zinc-300 bg-[#0a66c2] px-3 py-1 text-xs font-medium text-white hover:bg-[#084d94]"
+                >
+                  <Send className="h-3 w-3" /> Post to LinkedIn
+                </button>
+                <button
+                  onClick={() =>
+                    shareToX(
+                      hashtags
+                        ? `${output}\n\n${hashtags.join(" ")}`
+                        : output
+                    )
+                  }
+                  title="Tweet this"
+                  className="flex items-center gap-1 rounded-lg border border-zinc-300 px-3 py-1 text-xs font-medium hover:bg-zinc-50"
+                >
+                  <Share2 className="h-3 w-3" /> X
                 </button>
               </div>
             </div>
